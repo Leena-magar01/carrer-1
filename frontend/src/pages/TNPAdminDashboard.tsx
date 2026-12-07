@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { api, API_BASE_URL } from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
 import {
   ShieldCheck, UserCheck, BarChart3, CheckCircle2, XCircle, AlertTriangle,
@@ -542,7 +542,7 @@ export const TNPAdminDashboard: React.FC<TNPAdminDashboardProps> = ({
                         </div>
                       </div>
                       <a
-                        href={`http://localhost:5000/api/v1/documents/${doc.id}/file`}
+                        href={`${API_BASE_URL}/documents/${doc.id}/file`}
                         target="_blank"
                         rel="noreferrer"
                         className="btn-secondary text-[11px] py-1 px-3 flex items-center space-x-1"

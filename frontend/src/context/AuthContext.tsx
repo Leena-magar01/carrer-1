@@ -38,11 +38,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.data.success) {
         setUser(res.data.data);
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error('Failed to fetch current user:', e);
-      localStorage.removeItem('token');
-      setToken(null);
-      setUser(null);
+      const status = e?.response?.status;
+      if (status === 401 || status === 403 || status === 404) {
+        localStorage.removeItem('token');
+        setToken(null);
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }

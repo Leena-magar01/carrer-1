@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { api, API_BASE_URL } from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
 import { EligibilityCard } from '../components/EligibilityCard';
 import {
@@ -1475,7 +1475,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 {profile?.resumeDocument && (
                   <div className="flex items-center space-x-2">
                     <a
-                      href={`http://localhost:5000/api/v1/documents/${profile.resumeDocument.id}/file`}
+                      href={`${API_BASE_URL}/documents/${profile.resumeDocument.id}/file`}
                       target="_blank"
                       rel="noreferrer"
                       className="btn-primary text-xs py-2 px-3.5 flex items-center space-x-1.5"
@@ -1563,7 +1563,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
                         <div className="flex items-center space-x-2">
                           <a
-                            href={`http://localhost:5000/api/v1/documents/${doc.id}/file`}
+                            href={`${API_BASE_URL}/documents/${doc.id}/file`}
                             target="_blank"
                             rel="noreferrer"
                             className="text-cyan-400 hover:text-cyan-300 bg-cyan-500/10 border border-cyan-500/20 px-3 py-1.5 rounded-lg flex items-center space-x-1"

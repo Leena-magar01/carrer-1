@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { GraduationCap, Building2, UserCheck, ShieldCheck, Lock, Mail, User, ArrowLeft } from 'lucide-react';
 
 interface RegisterPageProps {
@@ -23,17 +24,36 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigateLogin, onN
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    setSubmitting(true);
 
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim();
+    if (!trimmedName) {
+      setErrorMsg('Full name is required.');
+      return;
+    }
+    if (!trimmedEmail) {
+      setErrorMsg('Email address is required.');
+      return;
+    }
+    if (password.length < 6) {
+      setErrorMsg('Password must be at least 6 characters long.');
+      return;
+    }
+    if (role === 'COMPANY' && !companyName.trim()) {
+      setErrorMsg('Company name is required.');
+      return;
+    }
+
+    setSubmitting(true);
     try {
       const res = await api.post('/auth/register', {
-        email,
+        email: trimmedEmail,
         password,
         role,
-        fullName,
+        fullName: trimmedName,
         department,
         passingYear,
-        companyName
+        companyName: companyName.trim(),
       });
       if (res.data.success) {
         login(res.data.data.token, res.data.data.user);
@@ -55,7 +75,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigateLogin, onN
         <span>Back to Home</span>
       </button>
 
-      <div className="w-full max-w-md space-y-6">
+      <div className="w-full max-w-md space-y-5">
         <div className="text-center space-y-2">
           <div className="inline-flex p-3.5 rounded-xl bg-[#E9F3FD] text-[#4874A0] border border-[#66A3BF]/30 mb-1">
             <GraduationCap className="w-7 h-7 text-[#66A3BF]" />
@@ -116,13 +136,27 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigateLogin, onN
           </button>
         </div>
 
+        {errorMsg && (
+          <div className="p-3 rounded-lg bg-[#C95A5A]/10 border border-[#C95A5A]/30 text-[#C95A5A] text-xs">
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Quick Google Sign-Up Card */}
+        <div className="card-base p-5 bg-white space-y-3">
+          <p className="text-[11px] font-semibold text-[#667085] text-center uppercase tracking-wider">
+            Quick Sign-Up
+          </p>
+          <GoogleSignInButton role={role} onError={setErrorMsg} label="Continue with Google" />
+        </div>
+
         {/* Registration Form */}
         <form onSubmit={handleSubmit} className="card-base p-6 space-y-4 bg-white">
-          {errorMsg && (
-            <div className="p-3 rounded-lg bg-[#C95A5A]/10 border border-[#C95A5A]/30 text-[#C95A5A] text-xs">
-              {errorMsg}
-            </div>
-          )}
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-[#D8E2E6]" />
+            <span className="text-[10px] text-[#667085] font-medium">OR register with email</span>
+            <div className="flex-1 h-px bg-[#D8E2E6]" />
+          </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-[#243447]">Full Name</label>
@@ -161,6 +195,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigateLogin, onN
               <input
                 type="password"
                 required
+                minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
@@ -189,7 +224,9 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigateLogin, onN
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-[#243447]">Passing Year</label>
                 <input
-                  type="text"
+                  type="number"
+                  min={2020}
+                  max={2035}
                   value={passingYear}
                   onChange={(e) => setPassingYear(e.target.value)}
                   className="input-base text-xs"

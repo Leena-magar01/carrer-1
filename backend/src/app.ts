@@ -32,7 +32,11 @@ app.use(securityHeaders);
 // Allow frontend origin in both dev and production
 const allowedOrigins = [
   'http://localhost:3000',
+  'http://localhost:5000',
   'http://localhost:5173',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:5000',
+  `http://localhost:${ENV.PORT}`,
   'https://career-launch-blue.vercel.app',
   process.env.FRONTEND_URL,
 ].filter(Boolean) as string[];
@@ -82,9 +86,14 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'Internship Management System Backend', time: new Date() });
 });
 
-// Serve React frontend in production
-const frontendDist = path.resolve(process.cwd(), '../frontend/dist');
+// Serve React frontend in production / unified localhost
+const frontendDist = path.resolve(__dirname, '../../frontend/dist');
 app.use(express.static(frontendDist));
+
+// Return JSON 404 for unknown API routes
+app.all('/api/*', (req, res) => {
+  res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'API route not found' } });
+});
 
 // SPA fallback — send index.html for any non-API route
 app.get('*', (req, res) => {
