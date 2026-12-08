@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma, isTransientConnectionError } from '../config/db';
 import { ENV } from '../config/env';
-import { authenticateJwt, AuthRequest } from '../middleware/auth';
+import { authenticateJwt, verifyNeonAuthToken, AuthRequest } from '../middleware/auth';
 import { calculateProfileCompleteness } from '../services/studentProfileService';
 
 const router = Router();
@@ -427,6 +427,133 @@ router.post('/register', async (req, res) => {
     });
   } catch (error: any) {
     return handleAuthError(res, 'Registration error', error, 'Failed to create account. Please try again.');
+  }
+});
+
+// POST /api/v1/auth/neon-session
+// Syncs a verified Neon Auth (Managed Better Auth) user into the application's PostgreSQL User & role profile
+router.post('/neon-session', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : undefined;
+    const token = bearerToken || req.body?.token;
+
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'Neon Auth bearer token is required' },
+      });
+    }
+
+    let claims;
+    try {
+      claims = await verifyNeonAuthToken(token);
+    } catch {
+      claims = null;
+    }
+
+    if (!claims?.email) {
+      return res.status(401).json({
+        success: false,
+        error: { code: 'INVALID_TOKEN', message: 'Neon Auth token invalid or expired' },
+      });
+    }
+
+    const email = normalizeEmail(claims.email);
+    const {
+      role = 'STUDENT',
+      fullName,
+      studentCode,
+      department,
+      passingYear,
+      cgpa,
+      backlogs,
+      bio,
+      phone,
+      linkedinUrl,
+      githubUrl,
+      portfolioUrl,
+      preferredDomains,
+      preferredMode,
+      preferredLocations,
+      skills,
+      companyName,
+      industry,
+      location,
+      website,
+      description,
+      mentorTitle,
+    } = req.body || {};
+
+    let user = await fetchUserByEmailWithProfiles(email);
+    let isNewUser = false;
+
+    if (!user) {
+      isNewUser = true;
+      const requestedRole = String(role || 'STUDENT').toUpperCase();
+      const allowedRoles = ['STUDENT', 'COMPANY', 'TNP', 'MENTOR'];
+      if (!allowedRoles.includes(requestedRole)) {
+        return res.status(400).json({
+          success: false,
+          error: { code: 'VALIDATION_ERROR', message: `Invalid role. Must be one of: ${allowedRoles.join(', ')}` },
+        });
+      }
+
+      const passwordHash = await bcrypt.hash(`neon_auth_${claims.sub || Date.now()}_${Math.random()}`, 10);
+      const resolvedName = fullName || claims.name || email.split('@')[0];
+
+      user = await prisma.user.create({
+        data: {
+          email,
+          passwordHash,
+          role: requestedRole,
+          status: 'ACTIVE',
+          ...buildProfileNestedCreate(requestedRole, email, {
+            fullName: resolvedName,
+            studentCode,
+            department,
+            passingYear,
+            cgpa,
+            backlogs,
+            bio,
+            phone,
+            linkedinUrl,
+            githubUrl,
+            portfolioUrl,
+            preferredDomains,
+            preferredMode,
+            preferredLocations,
+            skills,
+            companyName,
+            industry,
+            location,
+            website,
+            description,
+            mentorTitle,
+          }),
+        },
+        include: USER_PROFILE_INCLUDE,
+      });
+    } else if (
+      (user.role === 'STUDENT' && !user.studentProfile) ||
+      (user.role === 'COMPANY' && !user.companyProfile) ||
+      (user.role === 'MENTOR' && !user.mentorProfile)
+    ) {
+      await ensureRoleProfile(prisma, user, { fullName: fullName || claims.name });
+      user = await fetchUserWithProfiles(user.id);
+    }
+
+    const formattedUser = await buildFormattedUser(user, isNewUser ? 0 : undefined);
+
+    return res.json({
+      success: true,
+      data: {
+        token,
+        user: formattedUser,
+      },
+    });
+  } catch (error: any) {
+    return handleAuthError(res, 'Neon Auth session sync error', error, 'Failed to sync Neon Auth session.');
   }
 });
 

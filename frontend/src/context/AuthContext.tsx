@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { api } from '../services/api';
+import { neonAuthClient, getFreshNeonToken } from '../lib/neonAuth';
 
 export interface User {
   id: string;
@@ -28,11 +29,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
 
   const refreshUser = async () => {
-    if (!token) {
+    let activeToken = localStorage.getItem('token') || token;
+
+    if (!activeToken && neonAuthClient) {
+      try {
+        const { data: session } = await neonAuthClient.getSession();
+        if (session?.user) {
+          const freshToken = await getFreshNeonToken();
+          if (freshToken) {
+            localStorage.setItem('token', freshToken);
+            activeToken = freshToken;
+            setToken(freshToken);
+            const syncRes = await api.post(
+              '/auth/neon-session',
+              {},
+              { headers: { Authorization: `Bearer ${freshToken}` } }
+            );
+            if (syncRes.data?.success) {
+              setUser(syncRes.data.data.user);
+              setLoading(false);
+              return;
+            }
+          }
+        }
+      } catch (e) {
+        console.error('Failed to restore Neon Auth session:', e);
+      }
+    }
+
+    if (!activeToken) {
       setUser(null);
       setLoading(false);
       return;
     }
+
     try {
       const res = await api.get('/auth/me');
       if (res.data.success) {
@@ -65,6 +95,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('token');
     setToken(null);
     setUser(null);
+    if (neonAuthClient) {
+      neonAuthClient.signOut().catch(() => {});
+    }
   };
 
   return (

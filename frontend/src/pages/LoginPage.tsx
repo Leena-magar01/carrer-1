@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { neonAuthClient, getFreshNeonToken } from '../lib/neonAuth';
 import { GraduationCap, Building2, UserCheck, ShieldCheck, Lock, Mail, ArrowLeft } from 'lucide-react';
 
 interface LoginPageProps {
@@ -31,12 +32,36 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialRole = 'STUDENT', o
 
     setSubmitting(true);
     try {
-      const res = await api.post('/auth/login', { email: trimmedEmail, password });
-      if (res.data.success) {
-        login(res.data.data.token, res.data.data.user);
+      if (neonAuthClient) {
+        const { error } = await neonAuthClient.signIn.email({
+          email: trimmedEmail,
+          password,
+        });
+        if (error) {
+          setErrorMsg(error.message || 'Invalid email or password');
+          return;
+        }
+        const jwt = await getFreshNeonToken();
+        if (!jwt) {
+          setErrorMsg('Failed to retrieve Neon Auth session token. Please try again.');
+          return;
+        }
+        const res = await api.post(
+          '/auth/neon-session',
+          { role },
+          { headers: { Authorization: `Bearer ${jwt}` } }
+        );
+        if (res.data.success) {
+          login(jwt, res.data.data.user);
+        }
+      } else {
+        const res = await api.post('/auth/login', { email: trimmedEmail, password });
+        if (res.data.success) {
+          login(res.data.data.token, res.data.data.user);
+        }
       }
     } catch (err: any) {
-      setErrorMsg(err.response?.data?.error?.message || 'Invalid login credentials');
+      setErrorMsg(err.response?.data?.error?.message || err?.message || 'Invalid login credentials');
     } finally {
       setSubmitting(false);
     }

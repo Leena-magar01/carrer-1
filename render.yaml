@@ -5,7 +5,7 @@ services:
     region: oregon
     plan: free
     rootDir: .
-    buildCommand: npm install && npm run build
+    buildCommand: npm install --include=dev && npm run build
     startCommand: cd backend && npx prisma db push && npm start
     envVars:
       - key: NODE_ENV
@@ -13,6 +13,12 @@ services:
       - key: PORT
         value: 5000
       - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      - key: NEON_AUTH_BASE_URL
+        sync: false
+      - key: NEON_AUTH_JWKS_URL
         sync: false
       - key: JWT_SECRET
         sync: false

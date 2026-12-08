@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { neonAuthClient, getFreshNeonToken } from '../lib/neonAuth';
 import { GraduationCap, Building2, UserCheck, ShieldCheck, Lock, Mail, User, ArrowLeft } from 'lucide-react';
 
 interface RegisterPageProps {
@@ -45,20 +46,51 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({ onNavigateLogin, onN
 
     setSubmitting(true);
     try {
-      const res = await api.post('/auth/register', {
-        email: trimmedEmail,
-        password,
-        role,
-        fullName: trimmedName,
-        department,
-        passingYear,
-        companyName: companyName.trim(),
-      });
-      if (res.data.success) {
-        login(res.data.data.token, res.data.data.user);
+      if (neonAuthClient) {
+        const { error } = await neonAuthClient.signUp.email({
+          email: trimmedEmail,
+          password,
+          name: trimmedName,
+        });
+        if (error) {
+          setErrorMsg(error.message || 'Registration failed');
+          return;
+        }
+        const jwt = await getFreshNeonToken();
+        if (!jwt) {
+          setErrorMsg('Account created, but failed to start session. Please sign in.');
+          return;
+        }
+        const res = await api.post(
+          '/auth/neon-session',
+          {
+            role,
+            fullName: trimmedName,
+            department,
+            passingYear,
+            companyName: companyName.trim(),
+          },
+          { headers: { Authorization: `Bearer ${jwt}` } }
+        );
+        if (res.data.success) {
+          login(jwt, res.data.data.user);
+        }
+      } else {
+        const res = await api.post('/auth/register', {
+          email: trimmedEmail,
+          password,
+          role,
+          fullName: trimmedName,
+          department,
+          passingYear,
+          companyName: companyName.trim(),
+        });
+        if (res.data.success) {
+          login(res.data.data.token, res.data.data.user);
+        }
       }
     } catch (err: any) {
-      setErrorMsg(err.response?.data?.error?.message || 'Registration failed');
+      setErrorMsg(err.response?.data?.error?.message || err?.message || 'Registration failed');
     } finally {
       setSubmitting(false);
     }
