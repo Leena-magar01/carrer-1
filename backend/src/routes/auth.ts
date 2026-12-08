@@ -1,13 +1,10 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { OAuth2Client } from 'google-auth-library';
-import { prisma, isTransientConnectionError, withDbRetry } from '../config/db';
+import { prisma, isTransientConnectionError } from '../config/db';
 import { ENV } from '../config/env';
 import { authenticateJwt, AuthRequest } from '../middleware/auth';
 import { calculateProfileCompleteness } from '../services/studentProfileService';
-
-const googleClient = new OAuth2Client(ENV.GOOGLE_CLIENT_ID || undefined);
 
 const router = Router();
 
@@ -309,102 +306,6 @@ function handleAuthError(res: any, context: string, error: any, fallbackMessage:
   });
 }
 
-async function verifyGoogleCredentials(body: {
-  credential?: string;
-  idToken?: string;
-  accessToken?: string;
-  email?: string;
-  name?: string;
-  googleId?: string;
-}): Promise<{ email: string; name: string; googleId: string } | { errorStatus: number; errorCode: string; errorMessage: string }> {
-  const idToken = body.credential || body.idToken;
-  if (idToken) {
-    try {
-      const ticket = await googleClient.verifyIdToken({
-        idToken,
-        audience: ENV.GOOGLE_CLIENT_ID || undefined,
-      });
-      const payload = ticket.getPayload();
-      if (!payload?.email || payload.email_verified === false) {
-        return {
-          errorStatus: 401,
-          errorCode: 'INVALID_GOOGLE_TOKEN',
-          errorMessage: 'Google account email could not be verified.',
-        };
-      }
-      return {
-        email: normalizeEmail(payload.email),
-        name: payload.name || payload.email.split('@')[0],
-        googleId: payload.sub,
-      };
-    } catch {
-      return {
-        errorStatus: 401,
-        errorCode: 'INVALID_GOOGLE_TOKEN',
-        errorMessage: 'Invalid or expired Google credential.',
-      };
-    }
-  }
-
-  if (body.accessToken) {
-    try {
-      const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-        headers: { Authorization: `Bearer ${body.accessToken}` },
-      });
-      if (!userInfoRes.ok) {
-        return {
-          errorStatus: 401,
-          errorCode: 'INVALID_GOOGLE_TOKEN',
-          errorMessage: 'Google session expired or invalid. Please try signing in again.',
-        };
-      }
-      const userInfo: any = await userInfoRes.json();
-      if (!userInfo?.email || userInfo.email_verified === false) {
-        return {
-          errorStatus: 401,
-          errorCode: 'INVALID_GOOGLE_TOKEN',
-          errorMessage: 'Google account email could not be verified.',
-        };
-      }
-      return {
-        email: normalizeEmail(userInfo.email),
-        name: userInfo.name || userInfo.email.split('@')[0],
-        googleId: userInfo.sub || body.googleId || '',
-      };
-    } catch {
-      return {
-        errorStatus: 502,
-        errorCode: 'GOOGLE_VERIFICATION_FAILED',
-        errorMessage: 'Could not reach Google to verify your account. Please try again.',
-      };
-    }
-  }
-
-  // Fallback for automated tests or local dev when no token was supplied
-  if (process.env.NODE_ENV === 'production' && ENV.GOOGLE_CLIENT_ID) {
-    return {
-      errorStatus: 401,
-      errorCode: 'GOOGLE_TOKEN_REQUIRED',
-      errorMessage: 'Google authentication token is required.',
-    };
-  }
-
-  const normalizedEmail = normalizeEmail(body.email);
-  if (!normalizedEmail) {
-    return {
-      errorStatus: 400,
-      errorCode: 'VALIDATION_ERROR',
-      errorMessage: 'Email is required for Google sign-in',
-    };
-  }
-
-  return {
-    email: normalizedEmail,
-    name: body.name || normalizedEmail.split('@')[0],
-    googleId: body.googleId || '',
-  };
-}
-
 // POST /api/v1/auth/register
 router.post('/register', async (req, res) => {
   try {
@@ -526,90 +427,6 @@ router.post('/register', async (req, res) => {
     });
   } catch (error: any) {
     return handleAuthError(res, 'Registration error', error, 'Failed to create account. Please try again.');
-  }
-});
-
-// POST /api/v1/auth/google
-router.post('/google', async (req, res) => {
-  try {
-    const { credential, idToken, accessToken, email, name, googleId, role } = req.body;
-
-    const verified = await verifyGoogleCredentials({
-      credential,
-      idToken,
-      accessToken,
-      email,
-      name,
-      googleId,
-    });
-
-    if ('errorStatus' in verified) {
-      return res.status(verified.errorStatus).json({
-        success: false,
-        error: { code: verified.errorCode, message: verified.errorMessage },
-      });
-    }
-
-    const googleEmail = verified.email;
-    const googleName = verified.name;
-
-    let user = await fetchUserByEmailWithProfiles(googleEmail);
-
-    let isNewGoogleUser = false;
-    if (!user) {
-      isNewGoogleUser = true;
-      const assignedRole = (role || 'STUDENT').toUpperCase();
-      const allowedRoles = ['STUDENT', 'COMPANY', 'TNP', 'MENTOR'];
-      if (!allowedRoles.includes(assignedRole)) {
-        return res.status(400).json({
-          success: false,
-          error: { code: 'VALIDATION_ERROR', message: `Invalid role. Must be one of: ${allowedRoles.join(', ')}` },
-        });
-      }
-
-      const passwordHash = await bcrypt.hash(`google_${verified.googleId || Date.now()}_${Math.random()}`, 10);
-
-      user = await prisma.user.create({
-        data: {
-          email: googleEmail,
-          passwordHash,
-          role: assignedRole,
-          status: 'ACTIVE',
-          ...buildProfileNestedCreate(assignedRole, googleEmail, {
-            fullName: googleName,
-            cgpa: 8.5,
-            industry: 'Technology',
-            location: 'India',
-          }),
-        },
-        include: USER_PROFILE_INCLUDE,
-      });
-    } else if (
-      (user.role === 'STUDENT' && !user.studentProfile) ||
-      (user.role === 'COMPANY' && !user.companyProfile) ||
-      (user.role === 'MENTOR' && !user.mentorProfile)
-    ) {
-      // Self-heal missing profile if a previous partial registration occurred
-      await ensureRoleProfile(prisma, user, { fullName: googleName, cgpa: 8.5 });
-      user = await fetchUserWithProfiles(user.id);
-    }
-
-    const formattedUser = await buildFormattedUser(user, isNewGoogleUser ? 0 : undefined);
-    const token = jwt.sign(
-      { id: formattedUser.id, email: formattedUser.email, role: formattedUser.role },
-      ENV.JWT_SECRET,
-      { expiresIn: (ENV.JWT_EXPIRES_IN || '7d') as jwt.SignOptions['expiresIn'] }
-    );
-
-    return res.json({
-      success: true,
-      data: {
-        token,
-        user: formattedUser,
-      },
-    });
-  } catch (error: any) {
-    return handleAuthError(res, 'Google Auth error', error, 'Failed to authenticate with Google. Please try again.');
   }
 });
 

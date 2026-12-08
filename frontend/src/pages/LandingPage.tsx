@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { GraduationCap, Building2, ShieldCheck, UserCheck, Search, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { api } from '../services/api';
-import { useAuth } from '../context/AuthContext';
 import { StatusBadge } from '../components/StatusBadge';
-import { GoogleSignInButton } from '../components/GoogleSignInButton';
 
 interface LandingPageProps {
   onNavigateLogin: (role?: string) => void;
@@ -11,21 +9,10 @@ interface LandingPageProps {
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onNavigateLogin, onNavigateVerify }) => {
-  const { login } = useAuth();
   const [searchCode, setSearchCode] = useState('');
   const [verifyResult, setVerifyResult] = useState<any>(null);
   const [searching, setSearching] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [googleError, setGoogleError] = useState('');
-
-  const handleGoogleLoginSuccess = (token: string, user: any) => {
-    setGoogleError('');
-    login(token, user);
-  };
-
-  const handleGoogleLoginError = (msg: string) => {
-    setGoogleError(msg);
-  };
 
   const handleVerifySearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,15 +156,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigateLogin, onNav
                 <span>Sign In as Student</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </div>
-              <div className="pt-1" onClick={(e) => e.stopPropagation()}>
-                <div className="text-[10px] text-[#667085] text-center mb-1.5">or</div>
-                <GoogleSignInButton
-                  role="STUDENT"
-                  onSuccess={handleGoogleLoginSuccess}
-                  onError={handleGoogleLoginError}
-                  compact
-                />
-              </div>
             </div>
 
             {/* Company / Recruiter Card */}
@@ -197,15 +175,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigateLogin, onNav
               <div className="flex items-center text-xs font-semibold text-[#4874A0] space-x-1 pt-2">
                 <span>Sign In as Recruiter</span>
                 <ArrowRight className="w-3.5 h-3.5" />
-              </div>
-              <div className="pt-1" onClick={(e) => e.stopPropagation()}>
-                <div className="text-[10px] text-[#667085] text-center mb-1.5">or</div>
-                <GoogleSignInButton
-                  role="COMPANY"
-                  onSuccess={handleGoogleLoginSuccess}
-                  onError={handleGoogleLoginError}
-                  compact
-                />
               </div>
             </div>
 
@@ -227,15 +196,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigateLogin, onNav
                 <span>Sign In as T&P Admin</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </div>
-              <div className="pt-1" onClick={(e) => e.stopPropagation()}>
-                <div className="text-[10px] text-[#667085] text-center mb-1.5">or</div>
-                <GoogleSignInButton
-                  role="TNP"
-                  onSuccess={handleGoogleLoginSuccess}
-                  onError={handleGoogleLoginError}
-                  compact
-                />
-              </div>
             </div>
 
             {/* Faculty Mentor Card */}
@@ -256,24 +216,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigateLogin, onNav
                 <span>Sign In as Mentor</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </div>
-              <div className="pt-1" onClick={(e) => e.stopPropagation()}>
-                <div className="text-[10px] text-[#667085] text-center mb-1.5">or</div>
-                <GoogleSignInButton
-                  role="MENTOR"
-                  onSuccess={handleGoogleLoginSuccess}
-                  onError={handleGoogleLoginError}
-                  compact
-                />
-              </div>
             </div>
           </div>
-
-          {/* Google error banner */}
-          {googleError && (
-            <div className="mt-4 p-3 bg-[#C95A5A]/10 border border-[#C95A5A]/20 rounded-md text-[#C95A5A] text-xs text-center max-w-xl mx-auto">
-              {googleError}
-            </div>
-          )}
         </section>
 
         {/* How It Works Section */}

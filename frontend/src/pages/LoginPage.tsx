@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
-import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { GraduationCap, Building2, UserCheck, ShieldCheck, Lock, Mail, ArrowLeft } from 'lucide-react';
 
 interface LoginPageProps {
@@ -120,22 +119,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialRole = 'STUDENT', o
           </div>
         )}
 
-        {/* Google Sign-In Card */}
-        <div className="card-base p-5 bg-white space-y-3">
-          <p className="text-[11px] font-semibold text-[#667085] text-center uppercase tracking-wider">
-            Quick Sign-In
-          </p>
-          <GoogleSignInButton role={role} onError={setErrorMsg} />
-        </div>
-
         {/* Login Form */}
         <form onSubmit={handleSubmit} className="card-base p-6 space-y-4 bg-white">
-          <div className="flex items-center gap-3">
-            <div className="flex-1 h-px bg-[#D8E2E6]" />
-            <span className="text-[10px] text-[#667085] font-medium">OR sign in with email</span>
-            <div className="flex-1 h-px bg-[#D8E2E6]" />
-          </div>
-
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-[#243447]">Email Address</label>
             <div className="relative">

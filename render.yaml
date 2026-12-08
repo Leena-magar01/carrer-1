@@ -20,9 +20,5 @@ services:
         value: 7d
       - key: UPLOAD_DIR
         value: uploads
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: VITE_GOOGLE_CLIENT_ID
-        sync: false
       - key: GEMINI_API_KEY
         sync: false
